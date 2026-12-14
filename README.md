@@ -11,11 +11,16 @@ Open PowerShell in this folder:
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe scripts\run_benchmark.py
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-Open the local URL printed by Streamlit. The fast preview defaults to 256 LER shots and 8 Bell-fidelity shots per point. For a higher-precision run, use:
+Open the local URL printed by Streamlit. Its quick preview runs 25 configurations (all codes and noise models at one selected probability, `0.01` by default) with 256 LER shots and 8 Bell-fidelity shots per point. Use the separate full-sweep button to run all 125 configurations. The command-line runner also runs the full 125-point grid:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\run_benchmark.py
+```
+
+For a higher-precision full sweep, use:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\run_benchmark.py --shots 1024 --fidelity-shots 64

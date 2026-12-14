@@ -15,6 +15,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.qec_benchmark import (  # noqa: E402
     CODE_SPECS,
+    DEFAULT_PROBABILITIES,
     NOISE_MODELS,
     run_sweep,
 )
@@ -38,6 +39,12 @@ def main() -> None:
     with st.sidebar:
         st.header("Benchmark controls")
         selected_noise = st.selectbox("Noise model", list(NOISE_MODELS), format_func=NOISE_MODELS.get)
+        preview_probability = st.selectbox(
+            "Preview physical error probability",
+            DEFAULT_PROBABILITIES,
+            index=2,
+            format_func=lambda probability: f"{probability:g}",
+        )
         shots = st.select_slider("LER shots", options=[256, 512, 1024, 2048], value=256)
         fidelity_shots = st.select_slider(
             "Bell-fidelity shots",
@@ -49,12 +56,21 @@ def main() -> None:
             "More shots improve precision but take longer."
         )
         seed = st.number_input("Random seed", min_value=0, max_value=2**31 - 1, value=42)
-        if st.button("Run 125-point sweep", type="primary"):
-            with st.spinner("Running Qiskit Aer circuits for all code/noise settings..."):
+        preview_clicked = st.button("Run quick preview (25 points)", type="primary")
+        full_sweep_clicked = st.button("Run full 125-point sweep")
+        if preview_clicked or full_sweep_clicked:
+            probabilities = (
+                (float(preview_probability),)
+                if preview_clicked
+                else DEFAULT_PROBABILITIES
+            )
+            point_count = len(CODE_SPECS) * len(NOISE_MODELS) * len(probabilities)
+            with st.spinner(f"Running Qiskit Aer circuits for {point_count} configurations..."):
                 results = run_sweep(
                     shots=int(shots),
                     fidelity_shots=int(fidelity_shots),
                     seed=int(seed),
+                    probabilities=probabilities,
                 )
                 RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
                 results.to_csv(RESULTS_PATH, index=False)

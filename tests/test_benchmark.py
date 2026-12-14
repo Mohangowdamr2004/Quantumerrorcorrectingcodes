@@ -72,6 +72,17 @@ def test_sweep_has_expected_125_configuration_shape() -> None:
     assert results["seed"].max() == 141
 
 
+def test_single_probability_preview_has_25_configurations() -> None:
+    results = run_sweep(
+        shots=2,
+        fidelity_shots=1,
+        seed=17,
+        probabilities=(DEFAULT_PROBABILITIES[2],),
+    )
+    assert len(results) == len(CODE_SPECS) * len(NOISE_MODELS)
+    assert results["physical_error_probability"].unique().tolist() == [0.01]
+
+
 @pytest.mark.parametrize("noise", NOISE_MODELS)
 def test_circuit_resources_do_not_depend_on_noise_probability(noise: str) -> None:
     ideal = simulate_configuration(
