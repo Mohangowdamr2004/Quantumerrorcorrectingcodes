@@ -23,6 +23,8 @@ from src.stim_validation import run_stim_comparison  # noqa: E402
 
 RESULTS_PATH = PROJECT_ROOT / "results" / "benchmark_results.csv"
 STIM_RESULTS_PATH = PROJECT_ROOT / "results" / "stim_comparison.csv"
+FAST_PREVIEW_SHOTS = 256
+FAST_PREVIEW_FIDELITY_SHOTS = 8
 
 
 @st.cache_data(show_spinner=False)
@@ -45,16 +47,18 @@ def main() -> None:
             index=2,
             format_func=lambda probability: f"{probability:g}",
         )
-        shots = st.select_slider("LER shots", options=[256, 512, 1024, 2048], value=256)
-        fidelity_shots = st.select_slider(
-            "Bell-fidelity shots",
-            options=[8, 16, 32, 64],
-            value=8,
-        )
         st.caption(
-            "Fast preview defaults: 256 LER shots and 8 Bell-fidelity shots. "
-            "More shots improve precision but take longer."
+            f"Quick preview always uses {FAST_PREVIEW_SHOTS} LER shots and "
+            f"{FAST_PREVIEW_FIDELITY_SHOTS} Bell-fidelity shots."
         )
+        with st.expander("Full-sweep shot settings"):
+            shots = st.select_slider("LER shots", options=[256, 512, 1024, 2048], value=256)
+            fidelity_shots = st.select_slider(
+                "Bell-fidelity shots",
+                options=[8, 16, 32, 64],
+                value=8,
+            )
+            st.caption("Higher shot counts improve precision but take longer.")
         seed = st.number_input("Random seed", min_value=0, max_value=2**31 - 1, value=42)
         preview_clicked = st.button("Run quick preview (25 points)", type="primary")
         full_sweep_clicked = st.button("Run full 125-point sweep")
@@ -67,8 +71,12 @@ def main() -> None:
             point_count = len(CODE_SPECS) * len(NOISE_MODELS) * len(probabilities)
             with st.spinner(f"Running Qiskit Aer circuits for {point_count} configurations..."):
                 results = run_sweep(
-                    shots=int(shots),
-                    fidelity_shots=int(fidelity_shots),
+                    shots=FAST_PREVIEW_SHOTS if preview_clicked else int(shots),
+                    fidelity_shots=(
+                        FAST_PREVIEW_FIDELITY_SHOTS
+                        if preview_clicked
+                        else int(fidelity_shots)
+                    ),
                     seed=int(seed),
                     probabilities=probabilities,
                 )
