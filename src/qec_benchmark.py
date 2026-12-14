@@ -1,9 +1,4 @@
-"""Fast stabilizer-level Monte Carlo benchmark for small quantum codes.
-
-The simulator samples data-qubit Pauli errors, measures stabilizer syndromes,
-and applies a minimum-weight single-error recovery. It is not a gate-level
-Qiskit Aer simulation; see the project README for the modeling boundaries.
-"""
+"""Code definitions and data-only reference helpers for the QEC benchmark."""
 
 from __future__ import annotations
 
@@ -94,8 +89,8 @@ NOISE_MODELS: Final[dict[str, str]] = {
     "bit_flip": "Bit flip",
     "phase_flip": "Phase flip",
     "depolarizing": "Depolarizing",
-    "amplitude_damping_pauli_twirled": "Amplitude damping (Pauli-twirled)",
-    "readout": "Syndrome and logical readout",
+    "amplitude_damping": "Amplitude damping",
+    "readout": "Readout",
 }
 
 DEFAULT_PROBABILITIES: Final[tuple[float, ...]] = (0.001, 0.005, 0.01, 0.02, 0.05)
@@ -105,7 +100,9 @@ RESULT_COLUMNS: Final[tuple[str, ...]] = (
     "noise_model",
     "noise_label",
     "physical_error_probability",
+    "seed",
     "shots",
+    "fidelity_shots",
     "logical_error_rate",
     "ler_ci_low",
     "ler_ci_high",
@@ -114,6 +111,10 @@ RESULT_COLUMNS: Final[tuple[str, ...]] = (
     "fidelity_ci_high",
     "data_qubits",
     "syndrome_checks",
+    "total_qubits",
+    "circuit_depth",
+    "gate_count",
+    "runtime_seconds",
 )
 
 
@@ -190,13 +191,6 @@ def _pauli_probabilities(noise_model: str, probability: float) -> tuple[float, f
     if noise_model == "depolarizing":
         component = probability / 3.0
         return 1.0 - probability, component, component, component
-    if noise_model == "amplitude_damping_pauli_twirled":
-        gamma = probability
-        transverse = np.sqrt(1.0 - gamma)
-        p_x = gamma / 4.0
-        p_z = (1.0 - transverse - p_x) / 2.0
-        p_i = 1.0 - 2.0 * p_x - p_z
-        return float(p_i), float(p_x), float(p_x), float(p_z)
     if noise_model == "readout":
         return 1.0, 0.0, 0.0, 0.0
     raise ValueError(f"Unknown noise model: {noise_model!r}")
@@ -215,18 +209,20 @@ def _sample_pauli_errors(
     return x, z
 
 
-def simulate_configuration(
+def simulate_data_only_configuration(
     code: str,
     noise_model: str,
     probability: float,
     shots: int = 1024,
     seed: int = 42,
 ) -> dict[str, object]:
-    """Simulate one syndrome-decoding configuration and return measured metrics."""
+    """Run the lightweight data-only Pauli reference model."""
     if code not in CODE_SPECS:
         raise ValueError(f"Unknown code {code!r}; choose from {list(CODE_SPECS)}")
     if noise_model not in NOISE_MODELS:
         raise ValueError(f"Unknown noise model {noise_model!r}; choose from {list(NOISE_MODELS)}")
+    if noise_model == "amplitude_damping":
+        raise ValueError("Use the Qiskit Aer circuit-level simulator for amplitude damping.")
     if not 0.0 <= probability <= 1.0:
         raise ValueError("probability must be between 0 and 1")
     if shots <= 0:
@@ -282,7 +278,9 @@ def simulate_configuration(
         "noise_model": noise_model,
         "noise_label": NOISE_MODELS[noise_model],
         "physical_error_probability": probability,
+        "seed": seed,
         "shots": shots,
+        "fidelity_shots": shots,
         "logical_error_rate": error_count / shots,
         "ler_ci_low": ler_low,
         "ler_ci_high": ler_high,
@@ -291,27 +289,46 @@ def simulate_configuration(
         "fidelity_ci_high": fidelity_high,
         "data_qubits": spec.n_qubits,
         "syndrome_checks": len(spec.stabilizers),
+        "total_qubits": spec.n_qubits + len(spec.stabilizers),
+        "circuit_depth": 0,
+        "gate_count": 0,
+        "runtime_seconds": 0.0,
     }
+
+
+def simulate_configuration(
+    code: str,
+    noise_model: str,
+    probability: float,
+    shots: int = 1024,
+    seed: int = 42,
+    fidelity_shots: int = 64,
+) -> dict[str, object]:
+    """Run one circuit-level Qiskit Aer configuration."""
+    from src.aer_benchmark import simulate_aer_configuration
+
+    return simulate_aer_configuration(
+        code=code,
+        noise_model=noise_model,
+        probability=probability,
+        shots=shots,
+        fidelity_shots=fidelity_shots,
+        seed=seed,
+    )
 
 
 def run_sweep(
     shots: int = 1024,
     seed: int = 42,
     probabilities: tuple[float, ...] = DEFAULT_PROBABILITIES,
+    fidelity_shots: int = 64,
 ) -> pd.DataFrame:
-    """Run the default five-code, five-noise, five-probability benchmark."""
-    rows: list[dict[str, object]] = []
-    for code_index, code in enumerate(CODE_SPECS):
-        for noise_index, noise_model in enumerate(NOISE_MODELS):
-            for probability_index, probability in enumerate(probabilities):
-                run_seed = seed + code_index * 100_000 + noise_index * 1_000 + probability_index
-                rows.append(
-                    simulate_configuration(
-                        code=code,
-                        noise_model=noise_model,
-                        probability=probability,
-                        shots=shots,
-                        seed=run_seed,
-                    )
-                )
-    return pd.DataFrame(rows, columns=RESULT_COLUMNS)
+    """Run the default five-code, five-noise, five-probability Aer benchmark."""
+    from src.aer_benchmark import run_aer_sweep
+
+    return run_aer_sweep(
+        shots=shots,
+        fidelity_shots=fidelity_shots,
+        seed=seed,
+        probabilities=probabilities,
+    )

@@ -1,8 +1,10 @@
-# Small Quantum Error-Correcting Code Benchmark
+# Comparative Analysis of Small Quantum Error-Correcting Codes
 
-A standalone, runnable QEC comparison project inspired by the supplied paper. It compares bit- and phase-flip repetition modes, the five-qubit perfect code, the Steane code, and the Shor code across five noise models and five physical error probabilities. It reports logical error rate, 95% Wilson intervals, and logical entangled-reference fidelity in a Streamlit dashboard and CSV export.
+A standalone Qiskit Aer project implementing the main experimental concept in the supplied paper: compare the three-qubit bit- and phase-flip repetition variants, five-qubit perfect code, Steane code, and Shor code under several physical noise channels.
 
-## Run on Windows
+The default sweep covers **5 code variants × 5 noise models × 5 probabilities = 125 configurations**. It records logical error rate (LER), 95% Wilson intervals, encoded-Bell fidelity, total qubits, circuit depth, gate count, and simulator runtime. Results are saved as CSV and visualized in Streamlit.
+
+## Windows setup and run
 
 Open PowerShell in this folder:
 
@@ -13,18 +15,37 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-Open the local URL printed by Streamlit. The CSV is saved to `results/benchmark_results.csv`. The dashboard can also rerun the full 125-point benchmark.
+Open the local URL printed by Streamlit. The default benchmark uses 1,024 LER shots and 64 Bell-fidelity shots per point. To use smaller counts while developing:
 
-Run the focused tests:
+```powershell
+.\.venv\Scripts\python.exe scripts\run_benchmark.py --shots 128 --fidelity-shots 8
+```
+
+Run the independent Stim comparison (data-qubit depolarizing noise only):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\compare_stim.py
+```
+
+Run tests:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-## Simulation scope
+## Circuit and noise methodology
 
-The current implementation is a fast, vectorized stabilizer-syndrome Monte Carlo simulator. It injects data-qubit Pauli errors, measures stabilizer syndromes, and applies a single-error decoder. The repetition variants correct only their designated error type; the five-qubit, Steane, and Shor decoders correct single-qubit X, Y, and Z errors under ideal syndrome extraction.
+- Each code's encoder is synthesized from its stabilizer generators and logical operators as a Clifford circuit.
+- The LER experiment encodes `|0>`, measures the syndrome with one ancilla per stabilizer, applies conditional single-error recovery, and measures the logical-Z representative.
+- The fidelity experiment prepares an encoded Bell state, runs the same noisy syndrome/recovery circuit, and estimates overlap with the ideal encoded Bell state from Aer trajectories.
+- Circuits are transpiled with optimization level zero. Qiskit Aer applies gate noise to the synthesized encoder, syndrome extraction, and recovery operations, plus readout noise where selected.
+- The five channels are bit flip, phase flip, depolarizing, exact amplitude damping, and readout. The default probabilities are `0.001, 0.005, 0.01, 0.02, 0.05`.
+- The default base seed is 42; each result row records the deterministic seed used so a sweep can be reproduced.
+- Repetition variants correct only their designated Pauli type. The five-qubit, Steane, and Shor codes use single-qubit X/Y/Z syndrome recovery.
+- The Stim cross-check is deliberately restricted to compatible **data-only Pauli depolarizing noise**. It uses 10,000 Stim shots and 1,024 Aer shots by default, records separate seeds for both simulators, and sets Aer X/Y/Z probabilities to `p/3` to match Stim's total non-identity probability `p`.
 
-Amplitude damping is included as a **Pauli-twirled approximation**, not as the exact Kraus channel. Readout noise affects measured syndrome bits and the logical measurement. The reported fidelity is the probability that the recovered state has no residual logical Pauli error.
+## Interpretation and limitations
 
-This is a separate, focused project and does not change the existing ML error-mitigation application. It is not a reproduction of the paper's circuit-level Qiskit Aer experiment: it does not yet model noisy encoding/recovery gates, circuit depth/resource costs, or the Stim cross-check. Its data-only results should not be compared numerically with the paper's circuit-level table. These distinctions are displayed in the dashboard and are intended to keep the benchmark claims explicit.
+This project follows the paper's experimental concept and channel/sweep structure, but it is not expected to reproduce the paper's exact numeric tables: the synthesized Clifford encoders and syndrome circuits can differ from the authors' hand-designed circuits. Each configuration performs one correction round with bare ancillas, so the circuits are not fault-tolerant. No physical hardware or device-calibrated noise is included.
+
+The dashboard and CSV distinguish circuit-level Aer results from the data-only Stim cross-check. A zero observed LER does not imply a zero underlying error rate; the exported LER values include 95% Wilson intervals.

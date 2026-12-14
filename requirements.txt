@@ -1,5 +1,8 @@
 numpy>=2.0
 pandas>=2.2
 plotly>=6.0
+qiskit>=2.0
+qiskit-aer>=0.18
+stim>=1.15
 streamlit>=1.49
 pytest>=8.0

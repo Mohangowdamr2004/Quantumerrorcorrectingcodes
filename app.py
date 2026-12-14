@@ -18,8 +18,10 @@ from src.qec_benchmark import (  # noqa: E402
     NOISE_MODELS,
     run_sweep,
 )
+from src.stim_validation import run_stim_comparison  # noqa: E402
 
 RESULTS_PATH = PROJECT_ROOT / "results" / "benchmark_results.csv"
+STIM_RESULTS_PATH = PROJECT_ROOT / "results" / "stim_comparison.csv"
 
 
 @st.cache_data(show_spinner=False)
@@ -31,27 +33,45 @@ def _load_results(path: str, modified_time: float) -> pd.DataFrame:
 def main() -> None:
     st.set_page_config(page_title="Small QEC Code Benchmark", page_icon="⚛", layout="wide")
     st.title("Comparative Analysis of Small Quantum Error-Correcting Codes")
-    st.caption("A reproducible, syndrome-level benchmark inspired by the supplied paper.")
+    st.caption("Circuit-level Qiskit Aer comparison modeled on the supplied paper.")
 
     with st.sidebar:
         st.header("Benchmark controls")
         selected_noise = st.selectbox("Noise model", list(NOISE_MODELS), format_func=NOISE_MODELS.get)
-        shots = st.select_slider("Shots per configuration", options=[256, 512, 1024, 2048], value=1024)
+        shots = st.select_slider("LER shots", options=[256, 512, 1024, 2048], value=1024)
+        fidelity_shots = st.select_slider(
+            "Bell-fidelity shots",
+            options=[8, 16, 32, 64],
+            value=64,
+        )
         seed = st.number_input("Random seed", min_value=0, max_value=2**31 - 1, value=42)
-        st.caption("The amplitude-damping option uses a Pauli-twirled approximation.")
         if st.button("Run full 125-point sweep", type="primary"):
-            with st.spinner("Running the stabilizer-syndrome benchmark..."):
-                results = run_sweep(shots=int(shots), seed=int(seed))
+            with st.spinner("Running Qiskit Aer circuits for all code/noise settings..."):
+                results = run_sweep(
+                    shots=int(shots),
+                    fidelity_shots=int(fidelity_shots),
+                    seed=int(seed),
+                )
                 RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
                 results.to_csv(RESULTS_PATH, index=False)
                 _load_results.clear()
             st.success(f"Saved {len(results)} benchmark points.")
+        if st.button("Run Stim/Aer data-only cross-check"):
+            with st.spinner("Comparing the 25 compatible depolarizing configurations..."):
+                stim_results = run_stim_comparison()
+                STIM_RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
+                stim_results.to_csv(STIM_RESULTS_PATH, index=False)
+            st.success(
+                f"{int(stim_results['within_three_combined_se'].sum())}/"
+                f"{len(stim_results)} points are within three combined standard errors."
+            )
 
     if not RESULTS_PATH.exists():
         st.info("No benchmark results yet. Use the sidebar button or run `python scripts/run_benchmark.py`.")
         st.markdown(
             "This project compares the three-qubit repetition variants, five-qubit perfect code, "
-            "Steane code, and Shor code using stabilizer syndromes and single-error recovery."
+            "Steane code, and Shor code with noisy encoding, stabilizer syndrome extraction, "
+            "conditional recovery, and logical measurement."
         )
         return
 
@@ -64,7 +84,15 @@ def main() -> None:
     cols[1].metric("Noise probabilities", filtered["physical_error_probability"].nunique())
     cols[2].metric("Shots per point", int(filtered["shots"].iloc[0]))
 
-    chart_tab, fidelity_tab, table_tab = st.tabs(["Logical error rate", "Entangled-reference fidelity", "Benchmark data"])
+    chart_tab, fidelity_tab, resource_tab, table_tab, stim_tab = st.tabs(
+        [
+            "Logical error rate",
+            "Entangled-reference fidelity",
+            "Circuit resources",
+            "Benchmark data",
+            "Stim cross-check",
+        ]
+    )
     with chart_tab:
         ler_chart_data = filtered.copy()
         plot_floor = 0.5 / ler_chart_data["shots"]
@@ -107,6 +135,35 @@ def main() -> None:
             },
         )
         st.plotly_chart(fidelity_chart, width="stretch")
+    with resource_tab:
+        resource_summary = (
+            filtered.sort_values("physical_error_probability")
+            .groupby(["code", "code_label"], as_index=False)
+            .first()
+        )
+        depth_chart = px.bar(
+            resource_summary,
+            x="code_label",
+            y="circuit_depth",
+            color="code_label",
+            labels={"code_label": "Code", "circuit_depth": "Circuit depth"},
+        )
+        st.plotly_chart(depth_chart, width="stretch")
+        st.dataframe(
+            resource_summary[
+                [
+                    "code_label",
+                    "data_qubits",
+                    "syndrome_checks",
+                    "total_qubits",
+                    "circuit_depth",
+                    "gate_count",
+                    "runtime_seconds",
+                ]
+            ],
+            hide_index=True,
+            width="stretch",
+        )
     with table_tab:
         st.dataframe(
             filtered.sort_values(["physical_error_probability", "code_label"]),
@@ -119,6 +176,18 @@ def main() -> None:
             file_name=f"{selected_noise}_results.csv",
             mime="text/csv",
         )
+    with stim_tab:
+        if not STIM_RESULTS_PATH.exists():
+            st.info("Run the Stim/Aer cross-check from the sidebar or `python scripts/compare_stim.py`.")
+        else:
+            stim_results = pd.read_csv(STIM_RESULTS_PATH)
+            passing = int(stim_results["within_three_combined_se"].sum())
+            st.metric("Within three combined standard errors", f"{passing}/{len(stim_results)}")
+            st.caption(
+                "Data-qubit-only depolarizing comparison; Aer uses explicit X/Y/Z probabilities p/3 "
+                "to match Stim's total non-identity probability p."
+            )
+            st.dataframe(stim_results, hide_index=True, width="stretch")
 
     with st.expander("Code configurations"):
         st.dataframe(
@@ -139,13 +208,13 @@ def main() -> None:
 
     with st.expander("Modeling notes and limitations"):
         st.markdown(
-            "- Pauli errors and syndrome measurements are simulated with a vectorized Monte Carlo model.\n"
-            "- Single-qubit Pauli recovery is applied from the measured syndrome; the repetition variants "
-            "correct only their designated Pauli type.\n"
-            "- Amplitude damping is represented by its Pauli-twirled channel, not the exact Kraus channel.\n"
-            "- The current version does not simulate noisy encoding/recovery gates, circuit depth, or compare "
-            "against Stim/Aer. Its results are therefore not directly interchangeable with the paper's "
-            "circuit-level numbers.\n"
+            "- Qiskit Aer applies gate noise to the synthesized encoder, syndrome-extraction, and "
+            "conditional-recovery circuits after transpilation at optimization level zero.\n"
+            "- Bit flip, phase flip, depolarizing, exact amplitude-damping, and readout channels are modeled.\n"
+            "- Repetition codes correct only their designated Pauli type; the five-qubit, Steane, and Shor "
+            "codes use single-error X/Y/Z recovery.\n"
+            "- Encoding circuits are synthesized from each code's stabilizer and logical operators; "
+            "resource counts depend on this valid synthesis and may differ from hand-optimized circuits.\n"
             "- A zero observed logical-error count is not evidence that the underlying rate is zero; "
             "95% Wilson intervals are included in the exported CSV."
         )
