@@ -130,3 +130,4 @@ def test_streamlit_dashboard_starts_without_exceptions() -> None:
     app_path = Path(__file__).resolve().parents[1] / "app.py"
     app = AppTest.from_file(str(app_path)).run(timeout=15)
     assert not app.exception
+    assert [widget.value for widget in app.select_slider] == [256, 8]

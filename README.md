@@ -15,11 +15,13 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-Open the local URL printed by Streamlit. The default benchmark uses 1,024 LER shots and 64 Bell-fidelity shots per point. To use smaller counts while developing:
+Open the local URL printed by Streamlit. The fast preview defaults to 256 LER shots and 8 Bell-fidelity shots per point. For a higher-precision run, use:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\run_benchmark.py --shots 128 --fidelity-shots 8
+.\.venv\Scripts\python.exe scripts\run_benchmark.py --shots 1024 --fidelity-shots 64
 ```
+
+Higher shot counts take longer but reduce sampling uncertainty.
 
 Run the independent Stim comparison (data-qubit depolarizing noise only):
 

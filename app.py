@@ -38,14 +38,18 @@ def main() -> None:
     with st.sidebar:
         st.header("Benchmark controls")
         selected_noise = st.selectbox("Noise model", list(NOISE_MODELS), format_func=NOISE_MODELS.get)
-        shots = st.select_slider("LER shots", options=[256, 512, 1024, 2048], value=1024)
+        shots = st.select_slider("LER shots", options=[256, 512, 1024, 2048], value=256)
         fidelity_shots = st.select_slider(
             "Bell-fidelity shots",
             options=[8, 16, 32, 64],
-            value=64,
+            value=8,
+        )
+        st.caption(
+            "Fast preview defaults: 256 LER shots and 8 Bell-fidelity shots. "
+            "More shots improve precision but take longer."
         )
         seed = st.number_input("Random seed", min_value=0, max_value=2**31 - 1, value=42)
-        if st.button("Run full 125-point sweep", type="primary"):
+        if st.button("Run 125-point sweep", type="primary"):
             with st.spinner("Running Qiskit Aer circuits for all code/noise settings..."):
                 results = run_sweep(
                     shots=int(shots),

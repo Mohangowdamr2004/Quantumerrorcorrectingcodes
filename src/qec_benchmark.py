@@ -300,9 +300,9 @@ def simulate_configuration(
     code: str,
     noise_model: str,
     probability: float,
-    shots: int = 1024,
+    shots: int = 256,
     seed: int = 42,
-    fidelity_shots: int = 64,
+    fidelity_shots: int = 8,
 ) -> dict[str, object]:
     """Run one circuit-level Qiskit Aer configuration."""
     from src.aer_benchmark import simulate_aer_configuration
@@ -318,10 +318,10 @@ def simulate_configuration(
 
 
 def run_sweep(
-    shots: int = 1024,
+    shots: int = 256,
     seed: int = 42,
     probabilities: tuple[float, ...] = DEFAULT_PROBABILITIES,
-    fidelity_shots: int = 64,
+    fidelity_shots: int = 8,
 ) -> pd.DataFrame:
     """Run the default five-code, five-noise, five-probability Aer benchmark."""
     from src.aer_benchmark import run_aer_sweep

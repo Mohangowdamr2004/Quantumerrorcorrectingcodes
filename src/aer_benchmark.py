@@ -304,8 +304,8 @@ def simulate_aer_configuration(
     code: str,
     noise_model: str,
     probability: float,
-    shots: int = 1024,
-    fidelity_shots: int = 64,
+    shots: int = 256,
+    fidelity_shots: int = 8,
     seed: int = 42,
 ) -> dict[str, object]:
     """Run logical-error and encoded-Bell fidelity circuits in Qiskit Aer."""
@@ -448,8 +448,8 @@ def simulate_aer_data_only_depolarizing(
 
 
 def run_aer_sweep(
-    shots: int = 1024,
-    fidelity_shots: int = 64,
+    shots: int = 256,
+    fidelity_shots: int = 8,
     seed: int = 42,
     probabilities: tuple[float, ...] | None = None,
 ) -> pd.DataFrame:
